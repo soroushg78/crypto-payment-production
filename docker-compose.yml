@@ -1,0 +1,58 @@
+services:
+  crypto-postgres:
+    image: postgres:16-alpine
+    container_name: crypto_postgres
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-wallet_ledger}
+    volumes:
+      - crypto_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-wallet_ledger}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - crypto_network
+
+  crypto-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: crypto_backend
+    restart: unless-stopped
+    env_file:
+      - crypto.env
+    ports:
+      - "8080:8080"
+    depends_on:
+      crypto-postgres:
+        condition: service_healthy
+    networks:
+      - crypto_network
+
+  crypto-frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: crypto_frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - crypto-backend
+    networks:
+      - crypto_network
+
+networks:
+  crypto_network:
+    driver: bridge
+
+volumes:
+  crypto_pgdata:
